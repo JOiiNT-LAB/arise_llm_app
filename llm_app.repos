@@ -1,0 +1,9 @@
+repositories:
+  std_skills:
+    type: git
+    url: https://github.com/ros4hri/std_skills.git
+    version: ed3da73adc71b7d73656c4a18885990bc2deedee
+  launch_pal:
+    type: git
+    url: https://github.com/pal-robotics/launch_pal.git
+    version: ffe9be9ba1b5080b76b6ef97a5c408cb6d674230

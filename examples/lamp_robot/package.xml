@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>lamp_robot</name>
+  <version>0.1.0</version>
+  <description>The smallest robot llm_app can command: a simulated lamp, on or off</description>
+  <maintainer email="leop94@live.com">Leandro Pitturelli</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+    <!-- What the robot can do (ROS4HRI skill format) -->
+    <skill content-type="yaml">
+      id: lamp
+      version: 1.0.0
+      description: Turn the lamp (the light) on or off.
+      interface: service
+      default_interface_path: /lamp/set
+      datatype: std_srvs/srv/SetBool
+      functional_domains: [other]
+      parameters:
+        in:
+          - name: lit
+            field: data
+            type: bool
+            required: true
+            description: true to turn it on, false to turn it off.
+      confirm: true
+      timeout_s: 5.0
+      examples:
+        - '"turn on the light", "accendi la luce" -> {"intent": "lamp", "lit": true}'
+        - '"lights out", "spegni la lampada" -> {"intent": "lamp", "lit": false}'
+    </skill>
+    <skill content-type="yaml">
+      id: stop
+      version: 1.0.0
+      description: STOP what the robot is doing now.
+      interface: service
+      default_interface_path: /lamp/stop
+      datatype: std_srvs/srv/Trigger
+      functional_domains: [other]
+      confirm: false
+      timeout_s: 5.0
+    </skill>
+    <!-- This package is also the one that serves them -->
+    <implements type="skill" package="lamp_robot" id="lamp" />
+    <implements type="skill" package="lamp_robot" id="stop" />
+  </export>
+</package>

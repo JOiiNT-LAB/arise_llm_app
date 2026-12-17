@@ -1,8 +1,8 @@
 # 🤖 LLM App - Natural Language Robot Control
 
-An intelligent system that converts **natural language commands** into ROS2 actions for controlling the robotic arm — robot-agnostic, works the same for UR10e or Franka FR3 (see [Robots and simulation](../../../docs/robots-and-simulation.md)).
+An intelligent system that converts **natural language commands** into ROS2 actions for controlling a robot. It works with any robot that [declares its skills](../README.md#the-contract); the examples below use the ones of [`generic_arm_controller`](https://github.com/JOiiNT-LAB/generic_arm_controller) (UR10e, Franka FR3).
 
-For where this fits in the whole system, see [Architecture](../../../docs/architecture.md#natural-language-layer) in the main repository.
+For a complete system built around it, see the [architecture of `ros2_arise_vulcanexus`](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/architecture.md#natural-language-layer).
 
 ---
 
@@ -43,7 +43,7 @@ resolve is refused instead of being sent to the LLM. The voice node lets a lone 
 Non-language front-ends send the intent itself instead of a sentence: `skill_data` holding a JSON
 object with a string `"intent"` (e.g. `{"intent": "save_pose", "save_mode": 0}`) skips the rules
 and the LLM and goes straight to the dispatcher, which validates it like any other intent. The
-hand gesture commander ([`hand_gestures`](../hand_gestures/README.md)) works this way. Plain
+hand gesture commander ([`hand_gestures`](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/ros2_ws/src/hand_gestures/README.md)) works this way. Plain
 text is never read as JSON.
 
 Every failure (a result `value` starting with `Error`, or no JSON from the model) also sets the
@@ -590,8 +590,8 @@ If Ollama also runs on the host, it holds port 11434 and the container uses it: 
 
 ### Required ROS2 Services
 
-`service_dispatch.py` (via `skill_impl.py`'s `on_configure()`) uses these services of
-`generic_arm_controller`; none is required at startup, a missing one is reported when it is used:
+None is required: `llm_app` uses the services of the skills it finds declared, and reports a missing one
+when it is used. With `generic_arm_controller` they are:
 
 - `/save_pose` (generic_arm_interfaces/SavePose) — declared as a skill
 - `/save_gripper_action` (generic_arm_interfaces/GripperCommand) — declared as a skill
@@ -634,7 +634,8 @@ What the robot can do is not written in `llm_app`: it is declared by the robot's
 [ROS4HRI skill format](https://ros4hri.github.io/skills/index.html), and read at startup.
 
 1. In the `package.xml` of the package that defines the service, add a `<skill>`
-   (example: [`generic_arm_interfaces`](../generic_arm_interfaces/package.xml)).
+   (smallest example: [`lamp_robot`](../examples/lamp_robot/package.xml); a full one:
+   [`generic_arm_interfaces`](https://github.com/JOiiNT-LAB/generic_arm_controller)).
 2. In the `package.xml` of the package that serves it, add
    `<implements type="skill" package="<interface package>" id="<skill id>" />`.
 3. Build both, restart `llm_app` and check its log line `Robot skills: ...`; a definition that
@@ -649,8 +650,8 @@ release): with one only, Mistral tends to answer it for the other too. A request
 the examples, not in the description, where it makes Mistral refuse valid requests as well.
 
 Limits: services only (no actions yet), answering with `success` and `message`. Still written in
-`llm_app`: `system_status`, the keyword rules that answer before the LLM (a phrase whose fields do
-not fit the declared skill goes to the LLM), and which spoken commands always need "conferma".
+`llm_app`: `system_status`, the keyword rules that answer before the LLM (a phrase whose
+skill or fields the robot does not declare goes to the LLM, except "stop"), and which spoken commands always need "conferma".
 Canceling a goal calls the skill named `stop`: without it the robot is not stopped.
 
 ---

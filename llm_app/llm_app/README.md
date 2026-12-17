@@ -3,7 +3,7 @@
 ## Overview
 Source of the `llm_app` ROS 2 skill: a lifecycle node serving the `/skill/llm_app` action
 (`llm_app_skill_msgs/action/LlmApp`) that turns a sentence (or an already structured intent) into a
-call to one of the `generic_arm_controller` services. The NL logic (`intent_classifier`,
+call to one of the services the robot declares as skills. The NL logic (`intent_classifier`,
 `ollama_client`) is ROS-free; the ROS wiring lives in `skill_impl`, `service_dispatch` and
 `system_status`. `chatlive` and `Voice_command_node` are action clients (typed / spoken front-ends).
 Package-level usage, command examples and troubleshooting are in [`../README.md`](../README.md).

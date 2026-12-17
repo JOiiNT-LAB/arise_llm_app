@@ -2,7 +2,7 @@
 <package format="3">
   <name>llm_app_skill_msgs</name>
   <version>0.1.0</version>
-  <description>llm_app skill definition: action interface of the llm_app arm and gripper command skill</description>
+  <description>llm_app skill definition: action interface of the natural-language robot command skill</description>
 
   <!-- One maintainer tag required, multiple allowed, one person per tag -->
   <!-- Example:  -->
@@ -12,7 +12,7 @@
   <!-- One license tag required, multiple allowed, one license per tag -->
   <!-- Commonly used license strings: -->
   <!--   BSD, MIT, Boost Software License, GPLv2, GPLv3, LGPLv2.1, LGPLv3 -->
-  <license>Apache License 2.0</license>
+  <license>Apache-2.0</license>
 
   <!-- Url tags are optional, but multiple are allowed, one per tag -->
   <!-- Optional attribute type can be: website, bugtracker, or repository -->
@@ -43,7 +43,7 @@
     <skill content-type="json">
       {
         "id": "llm_app",
-        "description": "Arm and gripper commands for the generic_arm_controller stack: save poses and gripper actions, run the saved sequence, clear it, re-lock the marker, teach mode on/off, system status. The result's error_code is ROS_EOTHER when the command failed.",
+        "description": "Turn a natural-language command (EN/IT) into a call to one of the skills the robot declares. The result's error_code is ROS_EOTHER when the command failed.",
         "version": "0.1.0",
         "interface": "action",
         "default_interface_path": "/skill/llm_app",

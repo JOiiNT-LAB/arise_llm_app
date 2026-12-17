@@ -2,7 +2,7 @@
 
 ## Overview
 
-Action definition for the `llm_app` skill: the ROS 2 interface through which front-ends (typed or spoken commands, `hand_gestures`) send arm and gripper commands to the skill, following the `std_skills` skill standard. This package holds the interface only; the skill implementation lives elsewhere in the workspace.
+Action definition for the `llm_app` skill: the ROS 2 interface through which front-ends (typed or spoken commands, `hand_gestures`) send robot commands to the skill, following the `std_skills` skill standard. This package holds the interface only; the skill implementation is in [`llm_app`](../llm_app/README.md).
 
 ## Interface
 
@@ -11,7 +11,7 @@ Action definition for the `llm_app` skill: the ROS 2 interface through which fro
   - Result: `std_skills/Result result`, `string value`.
   - Feedback: `std_skills/Feedback feedback`.
 - The skill manifest (description, `skill_data` documentation) is declared in `package.xml`.
-- Used by [`hand_gestures`](../hand_gestures/README.md) (`gesture_commander` is an action client on `/skill/llm_app`).
+- Used by [`hand_gestures`](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/ros2_ws/src/hand_gestures/README.md) (`gesture_commander` is an action client on `/skill/llm_app`).
 
 ## Invariants
 
