@@ -29,7 +29,7 @@ Then, one terminal each:
 ```bash
 ros2 run lamp_robot lamp                  # the robot
 ros2 launch llm_app llm_app.launch.py     # log: "Robot skills: lamp, stop"
-ros2 run llm_app chatlive                 # type "accendi la luce", then "conferma"
+ros2 run llm_app chatlive                 # type "accendi la luce", then "conferma" (or "sì")
 ```
 
 The voice node also needs `pip install openai-whisper pyaudio`.

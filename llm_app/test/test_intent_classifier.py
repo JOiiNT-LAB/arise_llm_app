@@ -36,6 +36,28 @@ def test_save_pose(text, expected):
 
 
 @pytest.mark.parametrize('text', [
+    'salva la posa rispetto alla base',
+    'salva la posizione rispetto alla base del robot',
+    'save the pose relative to the robot base',
+    'save position with respect to the base',
+])
+def test_save_relative_to_the_base(text):
+    assert ic.parse_intent_rule_based(text)['save_mode'] == 0
+
+
+@pytest.mark.parametrize('text', [
+    'salva la posa rispetto al cubo rosso',
+    'save the pose relative to the red cube',
+    'salva la posizione sopra il cubo rosso',
+    'save pose w.r.t. the yellow box',
+    'registra la posizione vicino alla scatola',
+])
+def test_save_relative_to_an_object_is_left_to_the_llm(text):
+    # never a silent save relative to the base
+    assert ic.parse_intent_rule_based(text) is None
+
+
+@pytest.mark.parametrize('text', [
     'save pose relative to camera',
     'salva la posizione rispetto alla telecamera',
 ])
@@ -172,6 +194,7 @@ def test_a_single_pose_does_not_clear_the_sequence(text):
 @pytest.mark.parametrize('intent_json, fragment', [
     ({'intent': 'save_pose', 'save_mode': 1}, 'marker-relative'),
     ({'intent': 'save_pose', 'save_mode': 1, 'reference_frame': 'aruco_marker_31'}, 'marker 31'),
+    ({'intent': 'save_pose', 'save_mode': 1, 'reference_frame': 'object_red_cube'}, 'red cube'),
     ({'intent': 'save_pose', 'save_mode': 7}, 'mode 7'),
     ({'intent': 'gripper', 'command': 'open', 'gripper_type': 'robotiq'}, 'robotiq'),
     ({'intent': 'save_gripper', 'command': 'close'}, 'close'),
@@ -239,7 +262,9 @@ def test_not_a_structured_intent(text):
 
 @pytest.mark.parametrize('text, expected', [
     ('conferma', True), ('Confermo!', True), (' confirm. ', True),
+    ('sì', True), ('Si', True), ('Sì!', True), ('yes.', True),
     ('conferma la sequenza', False), ('no', False), ('', False),
+    ('sì ma apri la pinza', False), ('si chiude', False), ('yes please run it', False),
 ])
 def test_is_confirmation(text, expected):
     assert ic.is_confirmation(text) is expected
@@ -271,3 +296,17 @@ def test_confirmation_request_says_first_that_nothing_was_done():
 ])
 def test_is_negated(text, negated):
     assert ic.is_negated(text) is negated
+
+
+@pytest.mark.parametrize('text', ['prendi il pezzo', "Prendi l'oggetto.", 'grab the object',
+                                  'pick up the piece', 'adesso prendi il pezzo'])
+def test_generic_grab_closes_the_gripper(text):
+    assert ic.parse_intent_rule_based(text)['intent'] == 'gripper'
+    assert ic.parse_intent_rule_based(text)['command'] == 'close'
+
+
+@pytest.mark.parametrize('text', ['prendi il cubo rosso', 'prendi il pezzo rosso',
+                                  'grab the yellow box', "non prendere il pezzo"])
+def test_described_grab_is_not_the_gripper_rule(text):
+    j = ic.parse_intent_rule_based(text)
+    assert j is None or j['intent'] != 'gripper'

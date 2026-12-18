@@ -44,6 +44,18 @@ _CLOSE_WORDS   = (r'\bclos(e|ed|ing)\b(?!\s+to\b)', r'\bchiud\w*', r'\bchius\w*'
 _CAMERA_WORDS  = (r'\bcamera\w*', r'\btelecamer\w*')
 _MARKER_WORDS  = (r'\bmarker\w*', r'\baruco\w*', r'\bmarkator\w*')
 # "marker 31", "marker numero 31", "marker n. 31", "aruco id 31": the frame aruco_marker_31.
+# "relative to the red cube", "sopra la scatola": the position refers to something. Unless that is
+# the base (or a marker), only the LLM can tell what; saving it relative to the base would succeed
+# with the wrong reference.
+_REFERENCE_WORDS = (r'\brelativ\w*', r'\brespect\w*', r'\brispetto\b', r'\briferit\w*',
+                    r'\bw\.?r\.?t\b', r'\babove\b', r'\bover\b', r'\bnear\b', r'\bnext to\b',
+                    r'\bsopra\b', r'\bsull\w*', r'\bsul\b', r'\bvicino\b', r'\baccanto\b')
+_BASE_REFERENCE = re.compile(r'\b(?:to|with|alla?|al)\s+(?:the\s+)?(?:robot\s+)?(?:base|robot)\b')
+# "prendi il pezzo", "grab the object": no colour or kind, so nothing for the camera to look for.
+# It is the hand closing where the arm is (teach by hand), never a pick of whatever is in view.
+_GENERIC_GRAB = re.compile(
+    r"^(?:(?:ora|adesso|now)\s+)?(?:prendi|afferra|grab|take|pick\s+up)\s+"
+    r"(?:il\s+pezzo|l'oggetto|l\s+oggetto|the\s+(?:object|piece|part)|it)\s*[.!]*$")
 _MARKER_NUMBER = re.compile(r'\b(?:marker|aruco|markator)\w*\s+(?:(?:numero|number|num|nr|n|id)\.?\s*)?(\d+)\b')
 # What clear/execute act on. Without one of these, "all clear, you can go" or "I need to
 # run" would delete the poses or move the arm; a lone verb ("clear", "run") still counts.
@@ -161,7 +173,8 @@ def _looks_like_typo_of(text: str, roots, min_ratio: float = 0.6) -> bool:
 VOICE_CALLER = "voice"
 VOICE_CONFIRM_INTENTS = ("execute_tasks", "clear_poses")
 CONFIRM_WINDOW_S = 15.0
-_CONFIRM_RE = re.compile(r"^\s*(confirm|confirmed|conferma|confermo)\s*[.!]*\s*$")
+# "sì"/"yes" too: only the very next message, within the window, can confirm.
+_CONFIRM_RE = re.compile(r"^\s*(confirm|confirmed|conferma|confermo|s[iì]|yes)\s*[.!]*\s*$")
 
 
 def is_confirmation(text: str) -> bool:
@@ -176,7 +189,7 @@ def is_negated(text: str) -> bool:
 
 def confirmation_request(intent_json) -> str:
     return (f"Not done yet. I understood {_intent_and_fields(intent_json)}: reply "
-            f"\"conferma\" within {CONFIRM_WINDOW_S:.0f} s to do it.")
+            f"\"conferma\" (or \"sì\") within {CONFIRM_WINDOW_S:.0f} s to do it.")
 
 
 def take_pending(text: str, pending, now: float):
@@ -291,10 +304,15 @@ def _match_intent(t: str):
             return {"intent": "none", "message": _CAMERA_MESSAGE}
         elif _looks_like_typo_of(t, _MARKER_ROOTS) or _looks_like_typo_of(t, _CAMERA_ROOTS):
             return None  # probabile typo su marker/camera: lascia decidere a Ollama
+        elif _has_any(t, _REFERENCE_WORDS) and not _BASE_REFERENCE.search(t):
+            return None
         else:
             save_mode, reference_frame = 0, ""
         return {"intent": "save_pose", "save_mode": save_mode,
                 "task_name": "voice_saved_pose", "reference_frame": reference_frame}
+
+    if _GENERIC_GRAB.match(t.strip()):
+        return {"intent": "gripper", "command": "close", "position": 0.0, "gripper_type": "auto"}
 
     if is_gripper and (is_open or is_close):
         command = "open" if is_open else "close"
@@ -327,6 +345,8 @@ def describe_intent(json_data) -> str:
         frame = json_data.get("reference_frame") or ""
         if mode == 1 and frame.startswith("aruco_marker_"):
             mode_name += f", marker {frame.rsplit('_', 1)[1]}"
+        elif mode == 1 and frame.startswith("object_"):
+            mode_name = f"relative to: {frame[len('object_'):].replace('_', ' ')}"
         return f"💾 Saving current arm position ({mode_name})..."
     if intent == "save_gripper":
         cmd = json_data.get("command", "?")
@@ -340,7 +360,7 @@ def describe_intent(json_data) -> str:
     if intent == "system_status":
         return "📡 Checking connected systems (arm / gripper / camera)..."
     if intent == "relock_marker":
-        return "🎯 Re-locking the marker pose (look at the marker)..."
+        return "🎯 Re-locking the marker or object pose (it must be in view)..."
     if intent == "teach_mode":
         if json_data.get("enable") is True:
             return "🖐️  Enabling teach mode (the arm can be guided by hand)..."

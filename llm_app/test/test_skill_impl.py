@@ -130,6 +130,12 @@ def test_confirmation_from_another_caller_does_not_count(skill):
     assert skill.run_skill('conferma', caller='chat') == 'done'
 
 
+def test_si_confirms_like_conferma(skill):
+    skill.run_skill('wipe the lot please', caller='chat')
+    assert skill.run_skill('sì', caller='chat') == 'done'
+    assert skill.run_skill('sì', caller='chat').startswith('Nothing to confirm')
+
+
 def test_any_message_consumes_the_pending_command(skill):
     skill.run_skill('wipe the lot please', caller='chat')
     skill.run_skill('status', caller='chat')
