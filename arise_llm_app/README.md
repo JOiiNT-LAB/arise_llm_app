@@ -251,8 +251,8 @@ noise/hallucination phrases (`"you"`, `"thanks"`, `"hmm"`, ...) are discarded be
 `intent_classifier`/`ollama_client`/`service_dispatch` pipeline as a typed command.
 
 Requires `pyaudio` and `openai-whisper`: not declared in `package.xml`, but already installed in
-the container image (see `Dockerfile` — `portaudio19-dev` + `pip install openai-whisper pyaudio
-sounddevice librosa`), with PulseAudio wired to the host microphone by `entrypoint.sh`. Outside that
+the container image (see `Dockerfile.jazzy` — `portaudio19-dev` + `pip install openai-whisper pyaudio
+sounddevice librosa`), with PulseAudio wired to the host microphone by `entrypoint_jazzy.sh`. Outside that
 image, install them manually (`pip install pyaudio openai-whisper`) — if either is missing the node
 logs an error and stops initialising instead of crashing (the process keeps running but never listens).
 
@@ -261,7 +261,7 @@ logs an error and stops initialising instead of crashing (the process keeps runn
 ## 💡 How the LLM Works
 
 ### Model Used
-- **Provider:** Ollama (local) — started automatically by the container's `entrypoint.sh`
+- **Provider:** Ollama (local) — started automatically by the container's `entrypoint_jazzy.sh`
   (`ollama serve`, log in `/tmp/ollama.log`), which also pulls `gemma4:12b` on first start
 - **Model:** Gemma 4 12B, reasoning off (about 9 GB of GPU memory)
 - **URL:** `http://localhost:11434/api/generate`
@@ -692,6 +692,6 @@ Canceling a goal calls the skill named `stop`: without it the robot is not stopp
 ## 🎓 References
 
 - **Ollama:** https://ollama.ai
-- **ROS2 Lifecycle Nodes:** https://docs.ros.org/en/humble/Concepts/Intermediate/About-Lifecycle-Nodes.html
-- **ROS2 Action:** https://docs.ros.org/en/humble/Tutorials/Intermediate/Writing-an-Action-Server-Client.html
+- **ROS2 Lifecycle Nodes:** https://docs.ros.org/en/jazzy/Concepts/Intermediate/About-Lifecycle-Nodes.html
+- **ROS2 Action:** https://docs.ros.org/en/jazzy/Tutorials/Intermediate/Writing-an-Action-Server-Client.html
 - **Whisper (voice STT):** https://github.com/openai/whisper

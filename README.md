@@ -12,7 +12,7 @@ change here.
 
 ## Quick start, without a robot
 
-Needs ROS 2 Humble (tested on Vulcanexus Humble) and [Ollama](https://ollama.com) running with the model:
+Needs ROS 2 Jazzy (tested on Vulcanexus Jazzy) and [Ollama](https://ollama.com) running with the model:
 `ollama pull gemma4:12b` (about 12 GB of GPU memory; [smaller model](arise_llm_app/README.md)).
 
 ```bash
