@@ -23,7 +23,7 @@ class _Logger:
     error = info
 
 
-# The real declarations, from the installed generic_arm_interfaces and generic_arm_controller
+# The real declarations, from the installed arise_arm_interfaces and arise_arm_controller
 SKILLS = load_skills(_Logger())
 DECLARED = ('gripper', 'save_pose', 'execute_tasks', 'clear_poses', 'relock_marker',
             'save_gripper', 'teach_mode', 'stop')

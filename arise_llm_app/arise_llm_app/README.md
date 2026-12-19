@@ -60,7 +60,7 @@ Package-level usage, command examples and troubleshooting are in [`../README.md`
   [Voice_command_node.py:_is_valid_command].
 
 ## Side Effects
-- Calls `generic_arm_controller` services, which move the arm/gripper and mutate the saved
+- Calls `arise_arm_controller` services, which move the arm/gripper and mutate the saved
   sequence: `/save_pose`, `/save_gripper_action`, `/gripper/command`, `/clear_saved_poses`,
   `/execute_saved_tasks`, `/relock_marker`, `/set_teach_mode`, `/stop_sequence`
   [service_dispatch.py:dispatch].

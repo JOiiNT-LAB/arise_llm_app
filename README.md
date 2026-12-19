@@ -60,7 +60,7 @@ intent, e.g. `{"intent": "lamp", "lit": true}`. It is checked in the same way, b
 ## Tested with
 
 - `lamp_robot`, the example above.
-- [`generic_arm_controller`](https://github.com/JOiiNT-LAB/arise_arm_controller) with a Franka FR3 in Gazebo. See
+- [`arise_arm_controller`](https://github.com/JOiiNT-LAB/arise_arm_controller) with a Franka FR3 in Gazebo. See
   [`ros2_arise_vulcanexus`](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus) for the complete system.
 
 ## Known limits

@@ -1,6 +1,6 @@
 # 🤖 LLM App - Natural Language Robot Control
 
-An intelligent system that converts **natural language commands** into ROS2 actions for controlling a robot. It works with any robot that [declares its skills](../README.md#the-contract); the examples below use the ones of [`generic_arm_controller`](https://github.com/JOiiNT-LAB/arise_arm_controller) (UR10e, Franka FR3).
+An intelligent system that converts **natural language commands** into ROS2 actions for controlling a robot. It works with any robot that [declares its skills](../README.md#the-contract); the examples below use the ones of [`arise_arm_controller`](https://github.com/JOiiNT-LAB/arise_arm_controller) (UR10e, Franka FR3).
 
 For a complete system built around it, see the [architecture of `ros2_arise_vulcanexus`](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus/blob/main/docs/architecture.md#natural-language-layer).
 
@@ -79,7 +79,7 @@ implementing the logic itself:
 │     text → Ollama/Gemma 4 → JSON                                 │
 │                       ↓                                          │
 │  3. service_dispatch.ServiceDispatcher.dispatch(json_data)       │
-│     JSON → the matching generic_arm_controller ROS2 service      │
+│     JSON → the matching arise_arm_controller ROS2 service      │
 │     (system_status intent → system_status.SystemStatusChecker    │
 │      instead, no service call)                                  │
 └─────────────────────────────────────────────────────────────────┘
@@ -87,7 +87,7 @@ implementing the logic itself:
       ┌──────────┬───────────────┬────────────────┬───────────────┐
       ↓          ↓               ↓                ↓                ↓
 /save_pose  /gripper/command  /execute_saved_tasks  /clear_saved_poses  /relock_marker
-/save_gripper_action  /set_teach_mode             (all generic_arm_controller)
+/save_gripper_action  /set_teach_mode             (all arise_arm_controller)
 ```
 
 | Module | Responsibility |
@@ -493,7 +493,7 @@ moved mid-teaching (the initial lock happens automatically, this just redoes it)
 }
 ```
 
-Calls `/relock_marker` (served by `generic_arm_controller`'s `task_saving_node_complete`). Requires
+Calls `/relock_marker` (served by `arise_arm_controller`'s `task_saving_node_complete`). Requires
 a recent enough version of that node — if the service isn't available, the response says so instead
 of timing out silently:
 ```bash
@@ -591,11 +591,11 @@ If Ollama also runs on the host, it holds port 11434 and the container uses it: 
 ### Required ROS2 Services
 
 None is required: `llm_app` uses the services of the skills it finds declared, and reports a missing one
-when it is used. With `generic_arm_controller` they are:
+when it is used. With `arise_arm_controller` they are:
 
-- `/save_pose` (generic_arm_interfaces/SavePose) — declared as a skill
-- `/save_gripper_action` (generic_arm_interfaces/GripperCommand) — declared as a skill
-- `/gripper/command` (generic_arm_interfaces/GripperCommand) — declared as a skill
+- `/save_pose` (arise_arm_interfaces/SavePose) — declared as a skill
+- `/save_gripper_action` (arise_arm_interfaces/GripperCommand) — declared as a skill
+- `/gripper/command` (arise_arm_interfaces/GripperCommand) — declared as a skill
 - `/clear_saved_poses` (std_srvs/Trigger) — declared as a skill
 - `/execute_saved_tasks` (std_srvs/Trigger) — declared as a skill
 - `/relock_marker` (std_srvs/Trigger) — declared as a skill
@@ -613,7 +613,7 @@ when it is used. With `generic_arm_controller` they are:
 | `LLM skill server is not available` | llm_app not launched, or still in its 3s startup delay | `ros2 launch arm_gz_bringup bringup.launch.py robot:=<ur10e\|fr3>`, wait a few seconds |
 | `Ollama connection refused` | Ollama not running/reachable in the container | check `curl http://localhost:11434/api/version`; `ollama serve` if needed |
 | `No valid JSON obtained from the model` | Prompt misinterpreted by the local model | Improve instructions in `ollama_client.ask_ollama()`, or try a larger model |
-| `Error: /<service> not available.` | `generic_arm_controller` not active, or too old to offer it | Launch main system (`bringup.launch.py`) |
+| `Error: /<service> not available.` | `arise_arm_controller` not active, or too old to offer it | Launch main system (`bringup.launch.py`) |
 | `Voice_command_node` exits right after startup with an error | `pyaudio` or `openai-whisper` not installed, no supported microphone sample rate, or the microphone cannot be opened | `pip install pyaudio openai-whisper`; run `ros2 run arise_llm_app audio_diagnostic` to find a working `device_index`/`sample_rate` |
 
 ---
@@ -635,7 +635,7 @@ What the robot can do is not written in `llm_app`: it is declared by the robot's
 
 1. In the `package.xml` of the package that defines the service, add a `<skill>`
    (smallest example: [`lamp_robot`](../examples/lamp_robot/package.xml); a full one:
-   [`generic_arm_interfaces`](https://github.com/JOiiNT-LAB/arise_arm_controller)).
+   [`arise_arm_interfaces`](https://github.com/JOiiNT-LAB/arise_arm_controller)).
 2. In the `package.xml` of the package that serves it, add
    `<implements type="skill" package="<interface package>" id="<skill id>" />`.
 3. Build both, restart `llm_app` and check its log line `Robot skills: ...`; a definition that
@@ -680,7 +680,7 @@ Canceling a goal calls the skill named `stop`: without it the robot is not stopp
 - Full list: [`arise_llm_app/README.md`](arise_llm_app/README.md#invariants).
 
 ### Side Effects
-- Calls the `generic_arm_controller` services (moving the arm/gripper, editing the saved sequence)
+- Calls the `arise_arm_controller` services (moving the arm/gripper, editing the saved sequence)
   and talks to Ollama on `localhost:11434` (preload on configure, unload on exit)
   [arise_llm_app/service_dispatch.py:dispatch, arise_llm_app/ollama_client.py].
 

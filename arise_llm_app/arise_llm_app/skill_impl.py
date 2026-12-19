@@ -35,7 +35,7 @@ def _is_failure(result_msg: str) -> bool:
 #
 # The NL->intent classifier (rules + Ollama fallback) lives in
 # intent_classifier.py/ollama_client.py, the arm/gripper/camera connection
-# checks in system_status.py, and the dispatch to generic_arm_controller's
+# checks in system_status.py, and the dispatch to arise_arm_controller's
 # ROS2 services in service_dispatch.py. This node stays a thin
 # orchestrator: it creates the clients/dependencies in on_configure() and
 # hands them to those modules, without reimplementing their logic.
