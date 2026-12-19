@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## Unreleased (arise-v2)
+
+- Repository renamed `llm_app` → `arise_llm_app` (the old URL redirects).
+- Packages renamed: `llm_app` → `arise_llm_app`, `llm_app_skill_msgs` → `arise_llm_app_msgs`. **The action type
+  changes** to `arise_llm_app_msgs/action/LlmApp`: clients (chat, voice, gestures, web page) must be rebuilt with it.
+  The action name `/skill/llm_app`, the skill id `llm_app`, the node name, the launch file `llm_app.launch.py` and
+  the executables are unchanged.
+- `CONTRIBUTING.md` added: `ament_copyright` expects it next to the Apache LICENSE. `test_copyright` still fails
+  as in v1: 18 source files have no copyright header.
+
+## Unreleased (v1)
 
 - "Save the pose relative to the red cube" (or above, near, ...) goes to the LLM: the keyword rules saved it relative
   to the robot base without saying so.

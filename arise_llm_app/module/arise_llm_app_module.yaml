@@ -1,0 +1,2 @@
+arise_llm_app:
+  launch: "arise_llm_app llm_app.launch.py"

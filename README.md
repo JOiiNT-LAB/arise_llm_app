@@ -1,4 +1,4 @@
-# llm_app
+# arise_llm_app
 
 Command a ROS 2 robot by chat or voice, in English or Italian, with an LLM that runs locally. `llm_app` is only the
 interpreter: what the robot can do is **declared by the robot's own packages**, so connecting another robot needs no
@@ -6,21 +6,21 @@ change here.
 
 | Package | Content |
 |---|---|
-| [`llm_app`](llm_app/README.md) | the interpreter, the chat and the voice node |
-| [`llm_app_skill_msgs`](llm_app_skill_msgs/README.md) | the action `/skill/llm_app`, for programs that send commands to it |
+| [`arise_llm_app`](arise_llm_app/README.md) | the interpreter, the chat and the voice node |
+| [`arise_llm_app_msgs`](arise_llm_app_msgs/README.md) | the action `/skill/llm_app`, for programs that send commands to it |
 | [`examples/lamp_robot`](examples/lamp_robot/package.xml) | the smallest robot that can be connected (not built by default) |
 
 ## Quick start, without a robot
 
 Needs ROS 2 Humble (tested on Vulcanexus Humble) and [Ollama](https://ollama.com) running with the model:
-`ollama pull gemma4:12b` (about 12 GB of GPU memory; [smaller model](llm_app/README.md)).
+`ollama pull gemma4:12b` (about 12 GB of GPU memory; [smaller model](arise_llm_app/README.md)).
 
 ```bash
 cd ~/ros2_ws/src
-git clone https://github.com/JOiiNT-LAB/llm_app.git
-vcs import < llm_app/llm_app.repos
+git clone -b arise-v2 https://github.com/JOiiNT-LAB/arise_llm_app.git
+vcs import < arise_llm_app/llm_app.repos
 cd ..
-colcon build --base-paths src src/llm_app/examples/lamp_robot --packages-up-to llm_app lamp_robot
+colcon build --base-paths src src/arise_llm_app/examples/lamp_robot --packages-up-to arise_llm_app lamp_robot
 source install/setup.bash
 ```
 
@@ -28,8 +28,8 @@ Then, one terminal each:
 
 ```bash
 ros2 run lamp_robot lamp                  # the robot
-ros2 launch llm_app llm_app.launch.py     # log: "Robot skills: lamp, stop"
-ros2 run llm_app chatlive                 # type "accendi la luce", then "conferma" (or "sì")
+ros2 launch arise_llm_app llm_app.launch.py     # log: "Robot skills: lamp, stop"
+ros2 run arise_llm_app chatlive                 # type "accendi la luce", then "conferma" (or "sì")
 ```
 
 The voice node also needs `pip install openai-whisper pyaudio`.
@@ -54,13 +54,13 @@ ROS 2 service  ◄────────────────────�
 | a skill named `stop` | canceling a command calls `stop` |
 
 Start from [`lamp_robot/package.xml`](examples/lamp_robot/package.xml); every field is explained in
-[Adding a robot skill](llm_app/README.md#adding-a-robot-skill). Programs can skip the language part and send a JSON
+[Adding a robot skill](arise_llm_app/README.md#adding-a-robot-skill). Programs can skip the language part and send a JSON
 intent, e.g. `{"intent": "lamp", "lit": true}`. It is checked in the same way, but **not confirmed**: the sender must do it.
 
 ## Tested with
 
 - `lamp_robot`, the example above.
-- [`generic_arm_controller`](https://github.com/JOiiNT-LAB/generic_arm_controller) with a Franka FR3 in Gazebo. See
+- [`generic_arm_controller`](https://github.com/JOiiNT-LAB/arise_arm_controller) with a Franka FR3 in Gazebo. See
   [`ros2_arise_vulcanexus`](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus) for the complete system.
 
 ## Known limits
