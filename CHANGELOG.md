@@ -9,6 +9,15 @@
   the executables are unchanged.
 - `CONTRIBUTING.md` added: `ament_copyright` expects it next to the Apache LICENSE. `test_copyright` still fails
   as in v1: 18 source files have no copyright header.
+- **No robot words in `llm_app` any more.** The keyword rules for the arm (gripper, marker, save pose, teach mode, ...)
+  are gone: every phrase but "stop" and negated ones goes to the LLM, which reads the skills' descriptions and
+  examples. Measured before removing them: `gemma4:12b` alone 40/40 on the phrases the rules covered (rules 36/40).
+  Effects: a phrase resolved by the LLM to a skill with `confirm: true` asks "conferma" (typed or spoken); any
+  phrase with "stop" stops ("stop teach mode" too: say "disattiva la guida manuale"); `VOICE_CONFIRM_INTENTS`,
+  `parse_intent_rule_based` removed, `is_stop` added.
+- "Is everything connected?" lists one line per declared skill (service up or not). The joint states and camera
+  lines appear only when `joint_states_topic` / `camera_image_topic` are set: they are empty by default, a robot
+  package sets them through the launch_pal resource `pal_configuration.arise_llm_app`.
 
 ## Unreleased (v1)
 

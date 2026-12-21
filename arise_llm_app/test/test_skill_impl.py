@@ -100,20 +100,23 @@ def test_llm_skill_without_declared_risk_waits_for_confirmation(skill, monkeypat
     assert skill.run_skill('let there be light', caller='chat') == 'done'
 
 
-def test_rules_that_do_not_fit_the_declared_skill_go_to_the_llm(skill, monkeypatch):
-    skill._skills = {'gripper': {**skill._skills['lamp'], 'id': 'gripper', 'confirm': False}}
-    monkeypatch.setattr(ollama_client, 'ask_ollama', lambda text, logger=None, skills=None: {
-        'intent': 'gripper', 'on': False})
-    assert skill.run_skill('open the gripper') == 'done'
-    assert skill._dispatcher.calls == [{'intent': 'gripper', 'on': False}]
-
-
-def test_rules_for_an_undeclared_skill_go_to_the_llm(skill, monkeypatch):
+def test_any_robot_phrase_goes_to_the_llm(skill, monkeypatch):
     skill._skills['lamp']['confirm'] = False
     monkeypatch.setattr(ollama_client, 'ask_ollama', lambda text, logger=None, skills=None: {
         'intent': 'lamp', 'on': True})
-    assert skill.run_skill('open the gripper') == 'done'
+    assert skill.run_skill('open the gripper') == 'done'  # no arm words in llm_app any more
     assert skill._dispatcher.calls == [{'intent': 'lamp', 'on': True}]
+
+
+def test_stop_never_waits_for_the_llm(skill):
+    assert skill.run_skill('ferma tutto') == 'done'
+    assert skill._dispatcher.calls == [{'intent': 'stop'}]
+
+
+def test_negated_phrase_never_reaches_the_llm(skill, monkeypatch):
+    monkeypatch.setattr(ollama_client, 'ask_ollama', lambda *a, **k: pytest.fail('LLM asked'))
+    assert skill.run_skill('non eseguire la sequenza').startswith('Negated command')
+    assert not skill._dispatcher.calls
 
 
 def test_undeclared_stop_never_reaches_the_llm(skill):
@@ -138,19 +141,15 @@ def test_si_confirms_like_conferma(skill):
 
 def test_any_message_consumes_the_pending_command(skill):
     skill.run_skill('wipe the lot please', caller='chat')
-    skill.run_skill('status', caller='chat')
+    skill.run_skill('stop', caller='chat')
     assert skill.run_skill('conferma', caller='chat').startswith('Nothing to confirm')
 
 
-def test_voice_needs_confirmation_even_for_rules(skill):
+def test_voice_follows_the_skill_confirm(skill):
     reply = skill.run_skill('execute the sequence', caller='voice')
     assert 'conferma' in reply and not skill._dispatcher.calls
     assert skill.run_skill('conferma', caller='voice') == 'done'
-    assert skill._dispatcher.calls == [{'intent': 'execute_tasks'}]
-
-
-def test_typed_rules_run_without_confirmation(skill):
-    assert skill.run_skill('execute the sequence', caller='chat') == 'done'
+    assert skill._dispatcher.calls == [{'intent': 'clear_poses'}]
 
 
 def test_structured_intent_from_voice_is_not_held(skill):
@@ -183,8 +182,8 @@ def test_cancel_without_stop_service_still_accepts(skill):
 
 
 @pytest.mark.parametrize('text, cancel, outcome', [
-    ('execute the sequence', False, 'succeed'),
-    ('execute the sequence', True, 'canceled'),
+    ('stop', False, 'succeed'),
+    ('stop', True, 'canceled'),
 ])
 def test_goal_outcome(skill, text, cancel, outcome):
     goal = _Goal(text, cancel=cancel)
@@ -194,7 +193,7 @@ def test_goal_outcome(skill, text, cancel, outcome):
 
 def test_failed_command_aborts_and_sets_the_error_code(skill):
     skill._dispatcher.dispatch = lambda intent_json: 'Error in clear_poses: boom'
-    goal = _Goal('execute the sequence')
+    goal = _Goal('stop')
     result = skill.on_request_exec(goal)
     assert goal.outcome == 'abort'
     assert result.result.error_msg == 'Error in clear_poses: boom'

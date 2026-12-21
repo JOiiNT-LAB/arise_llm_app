@@ -152,8 +152,9 @@ def test_execute_waits_for_the_whole_sequence_and_asks_confirmation():
 
 
 def test_what_moves_the_arm_or_deletes_asks_confirmation():
+    # the gripper alone acts at once, like the gestures
     assert {name for name in DECLARED if SKILLS[name]['confirm']} == {
-        'execute_tasks', 'clear_poses', 'teach_mode', 'gripper'}
+        'execute_tasks', 'clear_poses', 'teach_mode'}
 
 
 def test_skill_when_service_missing():

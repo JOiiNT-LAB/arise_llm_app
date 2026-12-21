@@ -7,8 +7,8 @@
 #
 #     http://www.apache.org/licenses/LICENSE-2.0
 
-"""LLM fallback (Ollama): NL -> JSON intent when the rule-based
-classifier (intent_classifier.py) doesn't recognize the phrase.
+"""LLM (Ollama): NL -> JSON intent, choosing among the skills the robot declares
+(everything but stop and negated phrases, see intent_classifier.py).
 
 Extracted from skill_impl.py for modularity - same prompt and behavior as
 before, only with logging made optional (pass a ROS logger, typically

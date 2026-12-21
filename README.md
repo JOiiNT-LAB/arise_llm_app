@@ -60,8 +60,8 @@ intent, e.g. `{"intent": "lamp", "lit": true}`. It is checked in the same way, b
 ## Tested with
 
 - `lamp_robot`, the example above.
-- [`arise_arm_controller`](https://github.com/JOiiNT-LAB/arise_arm_controller) with a Franka FR3 in Gazebo. See
-  [`ros2_arise_vulcanexus`](https://github.com/JOiiNT-LAB/ros2_arise_vulcanexus) for the complete system.
+- [`arise_arm_controller`](https://github.com/JOiiNT-LAB/arise_arm_controller) with a Franka FR3 in Gazebo and on the
+  real robot. See [`ros2_arise_v2`](https://github.com/JOiiNT-LAB/ros2_arise_v2) for the complete system (ROS 2 Jazzy).
 
 ## Known limits
 
@@ -71,8 +71,9 @@ intent, e.g. `{"intent": "lamp", "lit": true}`. It is checked in the same way, b
 - Services only, no actions yet.
 - `confirm`, `range`, `values`, `examples` and a few other fields are our additions to the ROS4HRI format.
 - A wrong declaration cannot be detected: `llm_app` trusts the description and the risk it states.
-- Common phrases about an arm and a gripper are matched by keyword rules in the code before the LLM is asked. They miss
-  details: "close the gripper to 50%" closes it fully.
+- Only "stop" and negated phrases are decided before the LLM: every other phrase waits for it (about 0.3 s with
+  `gemma4:12b`), and a wrong guess of a skill with `confirm: false` runs without asking.
+- A phrase with "stop" in it always stops ("stop teach mode" too).
 
 ## Licence
 

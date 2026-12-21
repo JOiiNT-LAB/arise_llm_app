@@ -20,7 +20,8 @@ ROS2 Service Call
 🤖 Robot executes
 ```
 
-It transforms natural language commands into **8 ROS2 intents**:
+It turns a sentence into a call to one of the skills the robot declares. With the ARISE arm
+(skills declared by `arise_arm_interfaces`) they are:
 
 | Intent | Description | Example |
 |--------|-------------|---------|
@@ -30,19 +31,18 @@ It transforms natural language commands into **8 ROS2 intents**:
 | **clear_poses** | Delete all saved poses | "Clear everything" |
 | **execute_tasks** | Execute saved sequence | "Execute tasks" |
 | **stop** | Stop the running sequence and cancel the trajectory (`/stop_sequence`) | "Stop", "ferma tutto" |
-| **system_status** | Report whether arm/gripper/camera are connected | "Is everything connected?" |
+| **system_status** | Report which skills, joint states and camera are up | "Is everything connected?" |
 | **relock_marker** | Re-lock the ArUco marker pose (object was moved during teaching) | "Re-lock the marker" |
 | **teach_mode** | Hand-guiding on/off (robots whose profile has a `teach_mode_controller`: `fr3_real`) | "Enable teach mode", "disattiva la guida manuale" |
 
-**Confirmation for LLM guesses:** phrases the deterministic rules resolve run at once. When the
-LLM resolved the phrase instead, `execute_tasks`, `clear_poses` and `teach_mode` are only
-announced (`Not done yet. I understood ...: reply "conferma" (or "sì") within 15 s to do it.`); the next message must be
-`conferma` (or `confermo`, `confirm`, `sì`, `si`, `yes`), anything else drops it. A negated phrase the rules do not
-resolve is refused instead of being sent to the LLM. The voice node lets a lone confirmation word through.
+**Confirmation:** only "stop" and negated phrases are decided without the LLM ("stop" runs at once, a negated phrase
+is refused). Every other phrase goes to the LLM, and a skill not declared `confirm: false` (with ARISE:
+`execute_tasks`, `clear_poses`, `teach_mode`, `pick_object`) is only announced (`Not done yet. I understood ...: reply
+"conferma" (or "sì") within 15 s to do it.`); the next message must be `conferma` (or `confermo`, `confirm`, `sì`,
+`si`, `yes`), anything else drops it. The voice node lets a lone confirmation word through.
 
 Non-language front-ends send the intent itself instead of a sentence: `skill_data` holding a JSON
-object with a string `"intent"` (e.g. `{"intent": "save_pose", "save_mode": 0}`) skips the rules
-and the LLM and goes straight to the dispatcher, which validates it like any other intent. The
+object with a string `"intent"` (e.g. `{"intent": "save_pose", "save_mode": 0}`) skips the LLM and goes straight to the dispatcher, which validates it like any other intent. The
 hand gesture commander ([`arise_hand_gestures`](https://github.com/JOiiNT-LAB/arise_hand_gestures)) works this way. Plain
 text is never read as JSON.
 
@@ -72,32 +72,31 @@ implementing the logic itself:
 │                                                                   │
 │  0. intent_classifier.parse_structured_intent(text)              │
 │     skill_data already a JSON intent → used as is                │
-│  1. intent_classifier.parse_intent_rule_based(text)              │
-│     deterministic EN/IT keyword rules → JSON, or None            │
-│                       ↓ (None = not recognized)                  │
-│  2. ollama_client.ask_ollama(text)                                │
-│     text → Ollama/Gemma 4 → JSON                                 │
+│  1. intent_classifier.is_stop / is_negated(text)                 │
+│     "stop" → stop at once; negated phrase → refused              │
+│  2. ollama_client.ask_ollama(text, skills)                       │
+│     text + the declared skills → Ollama/Gemma 4 → JSON           │
 │                       ↓                                          │
 │  3. service_dispatch.ServiceDispatcher.dispatch(json_data)       │
-│     JSON → the matching arise_arm_controller ROS2 service      │
+│     JSON → the service of the declared skill                    │
 │     (system_status intent → system_status.SystemStatusChecker    │
 │      instead, no service call)                                  │
 └─────────────────────────────────────────────────────────────────┘
                           ↓
       ┌──────────┬───────────────┬────────────────┬───────────────┐
       ↓          ↓               ↓                ↓                ↓
-/save_pose  /gripper/command  /execute_saved_tasks  /clear_saved_poses  /relock_marker
-/save_gripper_action  /set_teach_mode             (all arise_arm_controller)
+/save_pose  /gripper/command  /execute_saved_tasks  /pick_object  ...
+                     (with ARISE: arise_arm_controller, arise_object_locator)
 ```
 
 | Module | Responsibility |
 |--------|-----------------|
 | `skill_impl.py` | Lifecycle node, action server, wires the modules below together |
-| `intent_classifier.py` | Rule-based EN/IT classifier (no ROS/network dependency) + `describe_intent()` for action feedback |
-| `ollama_client.py` | LLM fallback (`ask_ollama()`) — prompt + Ollama HTTP call |
+| `intent_classifier.py` | Stop, negation and confirmation (no ROS/network dependency) + `describe_intent()` for action feedback |
+| `ollama_client.py` | `ask_ollama()`: prompt with the declared skills + Ollama HTTP call |
 | `skills.py` | Reads the skills declared by the robot's packages, checks their values, describes them to the LLM |
 | `service_dispatch.py` | `ServiceDispatcher.dispatch()` — calls the service of the declared skill |
-| `system_status.py` | `SystemStatusChecker` — arm/gripper/camera liveness checks for the `system_status` intent |
+| `system_status.py` | `SystemStatusChecker` — one line per declared skill, plus joint states and camera if configured |
 | `chatlive.py` | Interactive typed chat (`ActionClient`) + startup health check |
 | `Voice_command_node.py` | Optional spoken-command front-end (Whisper STT), same `/skill/llm_app` action client |
 | `audio_diagnostic.py` | Standalone helper to find a working microphone device/sample-rate for `Voice_command_node.py` |
@@ -116,23 +115,23 @@ above for the module breakdown.
 ```python
 class LlmAppSkillImpl(Node):
     def run_skill(self, skill_data, goal_handle=None):
-        json_data = intent_classifier.parse_intent_rule_based(skill_data)
-        if not json_data:
-            json_data = ollama_client.ask_ollama(skill_data, logger=self.get_logger())
+        if intent_classifier.is_stop(skill_data):
+            json_data = {"intent": "stop"}
+        else:
+            json_data = ollama_client.ask_ollama(skill_data, skills=self._skills)
         self._publish_feedback(goal_handle, intent_classifier.describe_intent(json_data))
         return self._dispatcher.dispatch(json_data)
 ```
 
-Real order: pending confirmation, structured JSON intent, rule-based parser, negation check, then Ollama (see [arise_llm_app/README.md](./arise_llm_app/README.md#invariants)).
+Real order: pending confirmation, structured JSON intent, stop, negation check, then Ollama (see [arise_llm_app/README.md](./arise_llm_app/README.md#invariants)).
 
 #### Complete Flow
 
 ```
 Input: "Save position relative to marker"
          ↓
-intent_classifier.parse_intent_rule_based()
-  - keyword rules (EN/IT) match "save" + "marker" → JSON directly, no Ollama round-trip
-  (if no rule matches: ollama_client.ask_ollama() — prompt → Ollama/Gemma 4 → JSON)
+ollama_client.ask_ollama()
+  - prompt with the declared skills (descriptions + examples) → Ollama/Gemma 4 → JSON
          ↓
 service_dispatch.ServiceDispatcher.dispatch(json_data)
   - intent: "save_pose"
@@ -216,14 +215,16 @@ It doesn't block the chat — you can still type commands even if something fail
 
 **Connected systems check:** right after the health check, `chatlive` automatically sends `"status"`
 through the normal action pipeline (same as typing it yourself) and prints which subsystems are
-actually connected — arm (via `/joint_states` freshness), gripper (via `/gripper/command`
-readiness) and camera (via a publisher on the image topic):
+actually connected: one line per declared skill (is its service up?), plus joint states and camera
+when the robot's configuration names their topics (ARISE does, in `arise_arm_controller`'s
+`config/llm_app/50-arise_arm.yml`):
 ```
-   → 📡 Checking connected systems (arm / gripper / camera)...
+   → 📡 Checking connected systems...
 System status:
-  [OK]   Arm — /joint_states active
-  [OK]   Gripper — /gripper/command service ready
+  [OK]   Joint states — /joint_states active
   [FAIL] Camera — no publisher on /camera/camera/color/image_raw
+  [OK]   gripper — /gripper/command service ready
+  ...
 ```
 You can ask for it again at any time during the conversation, e.g. `"is everything connected?"`,
 `"system status"`, `"stato sistema"` — see [Intent: `system_status`](#intent-system_status) below.
@@ -268,10 +269,9 @@ logs an error and stops initialising instead of crashing (the process keeps runn
 
 ### Intelligent Prompt
 
-This fallback only runs when [`intent_classifier.parse_intent_rule_based()`](arise_llm_app/intent_classifier.py)
-doesn't recognize the phrase (see [Architecture](#-architecture)). When you type e.g. an unusual
-phrasing of `"Save position relative to the marker"`, `ollama_client.ask_ollama()` sends the full
-instructions (rules + examples for every intent, condensed here) to Ollama:
+Every phrase but "stop" and negated ones goes to the LLM (see [Architecture](#-architecture)). For
+`"Save position relative to the marker"`, `ollama_client.ask_ollama()` sends the instructions and the
+declared skills (descriptions + examples, condensed here) to Ollama:
 
 ```
 You are an AI that converts natural language instructions into ROS2 service calls
@@ -334,6 +334,9 @@ ros2 action send_goal /skill/llm_app arise_llm_app_msgs/action/LlmApp \
 
 ## 📝 Command Examples
 
+The commands below are the ARISE arm's: its skills are declared by `arise_arm_interfaces` (and
+`locate_object` by `arise_object_locator`), not by this package. Another robot has its own.
+
 ### Save Poses
 
 | Command | Mode | Effect |
@@ -362,7 +365,7 @@ ros2 action send_goal /skill/llm_app arise_llm_app_msgs/action/LlmApp \
 
 | Command | Effect |
 |---------|--------|
-| `"Is everything connected?"` | Report arm/gripper/camera connection status |
+| `"Is everything connected?"` | Report which skills, joint states and camera are up |
 
 ### Marker
 
@@ -373,6 +376,9 @@ ros2 action send_goal /skill/llm_app arise_llm_app_msgs/action/LlmApp \
 ---
 
 ## 🔧 Detailed Intents
+
+Declared by `arise_arm_interfaces/package.xml` (descriptions, values, examples); only
+`system_status` is `llm_app`'s own.
 
 ### Intent: `save_pose`
 
@@ -444,8 +450,7 @@ Move gripper **IMMEDIATELY** (no save to sequence)
 
 ### Intent: `system_status`
 
-Report whether the arm, gripper and camera are currently connected — no service call to the robot,
-just a set of local liveness checks:
+Report what is connected — no service call to the robot, just local checks:
 
 ```json
 {
@@ -453,17 +458,17 @@ just a set of local liveness checks:
 }
 ```
 
-- **Arm**: OK if `/joint_states` published a message in the last 5s.
-- **Gripper**: OK if the `/gripper/command` service is available.
-- **Camera**: OK if something is publishing on the configured image topic (`camera_image_topic`,
-  default `/camera/camera/color/image_raw`).
+- **One line per declared skill**: OK if its service is available.
+- **Joint states** (only if `joint_states_topic` is set): OK if it published a message in the last 5 s.
+- **Camera** (only if `camera_image_topic` is set): OK if something publishes on it.
 
 ```
 Prompt >>> Is everything connected?
 🤖 Robot Response: System status:
-  [OK]   Arm — /joint_states active
-  [OK]   Gripper — /gripper/command service ready
+  [OK]   Joint states — /joint_states active
   [FAIL] Camera — no publisher on /camera/camera/color/image_raw
+  [OK]   clear_poses — /clear_saved_poses service ready
+  ...
 ```
 
 ---
@@ -520,9 +525,9 @@ Calls `/set_teach_mode` (`std_srvs/SetBool`, served by `task_executor_node_compl
 deactivates or reactivates the profile's `teach_mode_controller`. Only `fr3_real` has one: on the
 other robots the service refuses, and it also refuses while a sequence is running
 (`/execute_saved_tasks` is in turn refused while teach mode is on). A
-missing service is reported instead of blocking. The rules need an explicit direction ("enable /
-attiva / on" or "disable / disattiva / off" next to "teach mode", "hand guiding", "guida manuale",
-"modalità insegnamento"); "teach mode" alone goes to the LLM.
+missing service is reported instead of blocking. "teach mode" alone, without on or off, is refused
+(an example in its declaration). Any phrase with "stop" stops the sequence instead: say "teach mode
+off" or "disattiva la guida manuale", not "stop teach mode".
 
 ---
 
@@ -573,7 +578,7 @@ Set by environment variables, read when `ollama_client.py` is imported:
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `LLM_APP_MODEL` | `gemma4:12b` | Ollama model used for the fallback classification |
+| `LLM_APP_MODEL` | `gemma4:12b` | Ollama model that reads every phrase |
 | `OLLAMA_HOST` | `localhost:11434` | Ollama server (`host`, `host:port` or `http://host:port`) |
 
 To change model:
@@ -584,6 +589,8 @@ LLM_APP_MODEL=mistral ros2 launch ...
 On a GPU with less than about 12 GB use `mistral` (7B, about 7 GB). On 104 EN/IT phrases given
 straight to the LLM (2026-12-15) `gemma4:12b` got 103 right at 0.20 s each, `mistral` 96 at 0.13 s;
 Mistral mostly failed on requests the robot cannot do ("move the arm up" opened the gripper).
+Without keyword rules (2026-12-21), `gemma4:12b` alone got 63 of 68 arm phrases right; the 5 misses were
+ordinary speech or two-action requests, mostly to skills that ask "conferma". Prefer it over `mistral`.
 
 If Ollama also runs on the host, it holds port 11434 and the container uses it: pull the model there.
 `chatlive.py` imports the model and the server URL from `arise_llm_app/ollama_client.py`, so there is no separate copy to change.
@@ -650,8 +657,7 @@ release): with one only, Mistral tends to answer it for the other too. A request
 the examples, not in the description, where it makes Mistral refuse valid requests as well.
 
 Limits: services only (no actions yet), answering with `success` and `message`. Still written in
-`llm_app`: `system_status`, the keyword rules that answer before the LLM (a phrase whose
-skill or fields the robot does not declare goes to the LLM, except "stop"), and which spoken commands always need "conferma".
+`llm_app`: `system_status`, and the words for "stop" and for a negation (EN/IT), decided before the LLM.
 Canceling a goal calls the skill named `stop`: without it the robot is not stopped.
 
 ---
@@ -662,20 +668,15 @@ Canceling a goal calls the skill named `stop`: without it the robot is not stopp
 - Action server `/skill/llm_app` (`arise_llm_app_msgs/action/LlmApp`), served by the lifecycle
   node `LlmAppSkillImpl` [arise_llm_app/skill_impl.py:LlmAppSkillImpl].
 - Console scripts `start_skill`, `chatlive`, `Voice_command_node`, `audio_diagnostic` [setup.py:entry_points].
-- Parameters `joint_states_topic`, `camera_image_topic` [defaults in arise_llm_app/skill_impl.py: `/joint_states` and the camera topic; config/00-defaults.yml sets none, keys commented out].
+- Parameters `joint_states_topic`, `camera_image_topic` [default empty in arise_llm_app/skill_impl.py: no status line; a robot package sets them through the launch_pal resource `pal_configuration.arise_llm_app`].
 - Subdirectories: [`./arise_llm_app/README.md`](arise_llm_app/README.md) (Python sources),
   [`./launch/README.md`](launch/README.md) (launch description).
-- Marker numbering: a phrase naming a marker number (e.g. "relative to marker 2") makes
-  `save_pose` use `reference_frame: "aruco_marker_<N>"` instead of `"aruco_marker"`
-  [arise_llm_app/intent_classifier.py:_MARKER_NUMBER].
 
 ### Invariants
 - Failures are strings starting with `Error` (or `No valid JSON obtained from the model`) and set
   `error_code = ROS_EOTHER` [arise_llm_app/skill_impl.py:_is_failure].
-- LLM-resolved `execute_tasks`, `clear_poses`, `teach_mode` need a `conferma` within 15 s
-  [arise_llm_app/intent_classifier.py:CONFIRM_WINDOW_S; `confirm` of the declared skills].
-- Spoken `execute_tasks` and `clear_poses` need a `conferma` even when the rules resolve them
-  [arise_llm_app/intent_classifier.py:VOICE_CONFIRM_INTENTS].
+- A phrase resolved by the LLM to a skill not declared `confirm: false` needs a `conferma` within 15 s,
+  typed or spoken [arise_llm_app/intent_classifier.py:CONFIRM_WINDOW_S; `confirm` of the declared skills].
 - module/llm_app_module.yaml is the skill module descriptor.
 - Full list: [`arise_llm_app/README.md`](arise_llm_app/README.md#invariants).
 

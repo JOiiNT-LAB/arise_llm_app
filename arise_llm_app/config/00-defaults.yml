@@ -1,8 +1,7 @@
 /llm_app:
   ros__parameters: {}  # all optional, see the commented ones below
-    # Used by the "system_status" intent to report whether arm/camera are
-    # connected. Defaults match the real RealSense + real robot setup;
-    # override e.g. for UR10e in Gazebo sim, where the camera is bridged on
-    # /camera_sensor/realsense_camera/image_raw instead.
+    # Extra lines of the "system_status" intent, empty = no line. The robot's package sets them
+    # in its own launch_pal file (resource pal_configuration.arise_llm_app), e.g.
+    # arise_arm_controller's config/llm_app/50-arise_arm.yml.
     # joint_states_topic: "/joint_states"
     # camera_image_topic: "/camera/camera/color/image_raw"

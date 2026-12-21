@@ -33,10 +33,9 @@ def _is_failure(result_msg: str) -> bool:
 # ---------------------------------------------------------------------------
 # Main node
 #
-# The NL->intent classifier (rules + Ollama fallback) lives in
-# intent_classifier.py/ollama_client.py, the arm/gripper/camera connection
-# checks in system_status.py, and the dispatch to arise_arm_controller's
-# ROS2 services in service_dispatch.py. This node stays a thin
+# Stop/negation/confirmation live in intent_classifier.py, the LLM call in
+# ollama_client.py, the connection checks in system_status.py, and the
+# dispatch to the robot's skill services in service_dispatch.py. This node stays a thin
 # orchestrator: it creates the clients/dependencies in on_configure() and
 # hands them to those modules, without reimplementing their logic.
 # ---------------------------------------------------------------------------
@@ -121,33 +120,28 @@ class LlmAppSkillImpl(Node):
             return "Nothing to confirm (or more than 15 s passed): give the command again."
 
         json_data = intent_classifier.parse_structured_intent(skill_data)
-        structured = bool(json_data)
+        from_llm = False
         if json_data:
             self.get_logger().info(f"Structured intent received: {json_data}")
+        elif intent_classifier.is_stop(skill_data):
+            # Never left to the LLM; an undeclared stop is reported by the dispatcher.
+            json_data = {"intent": "stop"}
+        elif intent_classifier.is_negated(skill_data):
+            return intent_classifier._NEGATION_MESSAGE
         else:
-            json_data = intent_classifier.parse_intent_rule_based(skill_data)
-            if json_data and not self._rules_fit(json_data):
-                json_data = None  # this robot declares other skills or fields: ask the LLM
-            if json_data:
-                self.get_logger().info(f"Intent resolved without the LLM (rules): {json_data}")
-        from_llm = not json_data
-        if from_llm:
-            if intent_classifier.is_negated(skill_data):
-                return intent_classifier._NEGATION_MESSAGE
+            from_llm = True
             self._publish_feedback(goal_handle, f"🤔 Interpreting command via Ollama ({ollama_client.OLLAMA_MODEL})...")
             json_data = ollama_client.ask_ollama(skill_data, logger=self.get_logger(),
                                                  skills=self._skills)
         if not json_data:
             return _NO_JSON_MESSAGE
         if isinstance(json_data, dict) and json_data.get("intent") == "none":
-            # Refused by the rules (negated command): no service call, no feedback.
+            # The LLM found no skill for it: no service call, no feedback.
             return json_data.get("message", "Command not executed.")
         json_data, error = self._declared(json_data)
         if error:
             return error
-        from_voice_rules = (caller == intent_classifier.VOICE_CALLER and not structured
-                            and json_data.get("intent") in intent_classifier.VOICE_CONFIRM_INTENTS)
-        if (from_llm and self._needs_confirmation(json_data)) or from_voice_rules:
+        if from_llm and self._needs_confirmation(json_data):
             with self._lock:
                 self._pending[caller] = (json_data, time.monotonic())
             return intent_classifier.confirmation_request(json_data)
@@ -160,12 +154,6 @@ class LlmAppSkillImpl(Node):
             return json_data, None
         fields, error = read_fields(skill, json_data)
         return {"intent": skill["id"], **(fields or {})}, error
-
-    def _rules_fit(self, json_data):
-        intent = json_data["intent"]
-        # An undeclared stop is reported, never left to the LLM to turn into something else.
-        return (intent in self._skills or intent in ("none", "system_status", "stop")) \
-            and self._declared(json_data)[1] is None
 
     def _needs_confirmation(self, json_data):
         skill = self._skills.get(str(json_data.get("intent")))
@@ -238,18 +226,13 @@ class LlmAppSkillImpl(Node):
         if 'stop' not in self._skills:
             self.get_logger().error("No stop skill: canceling a goal will not stop the robot.")
 
-        # "system_status" check: arm detected via freshness of /joint_states
-        # (no dedicated FollowJointTrajectory action server: the name
-        # changes between robot profiles, while /joint_states is common to
-        # all of them), camera detected via presence of a publisher on the
-        # image topic.
-        self.declare_parameter('joint_states_topic', '/joint_states')
-        self.declare_parameter('camera_image_topic', '/camera/camera/color/image_raw')
-        self.joint_states_topic = self.get_parameter('joint_states_topic').value
-        self.camera_image_topic = self.get_parameter('camera_image_topic').value
+        # "system_status": one line per skill, plus joint states and camera when the robot's
+        # configuration names their topics (empty by default: a lamp has neither).
+        self.declare_parameter('joint_states_topic', '')
+        self.declare_parameter('camera_image_topic', '')
         self._status_checker = SystemStatusChecker(
-            self, self.joint_states_topic, self.camera_image_topic,
-            self._skills.get('gripper', {}).get('client'), self._cb_group,
+            self, self.get_parameter('joint_states_topic').value,
+            self.get_parameter('camera_image_topic').value, self._skills, self._cb_group,
         )
 
         self._dispatcher = ServiceDispatcher(
@@ -273,7 +256,7 @@ class LlmAppSkillImpl(Node):
         self._diag_timer = self.create_timer(1., self.publish_diagnostics)
 
         # Load the LLM last (a failed configure must not leave a model loading), so the
-        # first phrase the rules don't resolve doesn't wait for it.
+        # first phrase doesn't wait for it.
         threading.Thread(target=self._preload_llm, daemon=True).start()
 
         self.get_logger().info("Skill llm_app configured.")
@@ -292,7 +275,7 @@ class LlmAppSkillImpl(Node):
                 f"LLM {ollama_client.OLLAMA_MODEL} loaded in {time.monotonic() - start:.1f} s.")
         else:
             self.get_logger().warning(
-                "LLM preload failed: the first phrase the rules don't resolve may be slow.")
+                "LLM preload failed: the first phrase may be slow.")
 
     def on_activate(self, state: State) -> TransitionCallbackReturn:
         self.get_logger().info("Skill llm_app active.")
